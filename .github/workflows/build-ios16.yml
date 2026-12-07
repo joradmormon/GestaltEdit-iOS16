@@ -1,3 +1,4 @@
+
 name: Build GestaltEdit iOS 16
 
 on:
@@ -5,6 +6,10 @@ on:
     branches:
       - main
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: macos-14
@@ -13,55 +18,39 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: List installed Xcode versions
-        run: |
-          ls -la /Applications | grep Xcode || true
-          xcodebuild -version
-          xcodebuild -showsdks
-
-      - name: Check Xcode and SDK
+      - name: Select Xcode
         run: |
           xcodebuild -version
           xcodebuild -showsdks
-          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
-          echo "iOS SDK: $SDK"
-        true 
-          xcodebuild -version
-          xcodebuild -showsdks
-      - name: Check Xcode and SDK
+
+      - name: Inspect project
         run: |
-          xcodebuild -version
-          xcodebuild -showsdks
-          
-          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
-          echo "iOS SDK: $SDK"
+          ls -la
+          xcodebuild -list -project GestaltEdit.xcodeproj
 
-          case "$SDK" in
-            16.*) echo "iOS 16 SDK detected" ;;
-            *) echo "ERROR: iOS 16 SDK not available"; exit 1 ;;
-          esac
-
-      - name: Build
+      - name: Build application
         run: |
-          mkdir -p "$RUNNER_TEMP/build"
-
           xcodebuild archive \
             -project GestaltEdit.xcodeproj \
             -scheme GestaltEdit \
             -configuration Release \
-            -sdk iphoneos \
-            -destination "generic/platform=iOS" \
-            -archivePath "$RUNNER_TEMP/build/GestaltEdit.xcarchive" \
-            CODE_SIGN_IDENTITY="" \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/GestaltEdit.xcarchive" \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Create IPA
+      - name: Package IPA
         run: |
-          APP="$RUNNER_TEMP/build/GestaltEdit.xcarchive/Products/Applications/GestaltEdit.app"
+          APP="$RUNNER_TEMP/GestaltEdit.xcarchive/Products/Applications/GestaltEdit.app"
+
+          test -d "$APP" || {
+            echo "ERROR: GestaltEdit.app not found"
+            exit 1
+          }
 
           mkdir -p "$RUNNER_TEMP/Payload"
-          cp -R "$APP" "$RUNNER_TEMP/Payload/GestaltEdit.app"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
 
           cd "$RUNNER_TEMP"
           zip -r GestaltEdit-iOS16-unsigned.ipa Payload
@@ -71,3 +60,5 @@ jobs:
         with:
           name: GestaltEdit-iOS16-unsigned
           path: ${{ runner.temp }}/GestaltEdit-iOS16-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
